@@ -4,6 +4,12 @@ See the GitHub Releases page for detailed changelogs: https://github.com/amsyeun
 
 
 
+## [1.3.1](https://github.com/amsyeung/translate-me/compare/v1.3.0...v1.3.1) (2026-12-01)
+
+### Bug Fixes
+
+* detect single English words like "genuine" ([#18](https://github.com/amsyeung/translate-me/issues/18)) ([6643bae](https://github.com/amsyeung/translate-me/commit/6643baee1fa177a4040c0feb5da68689a43f4a5b))
+
 ## [1.3.0](https://github.com/amsyeung/translate-me/compare/v1.2.0...v1.3.0) (2026-10-28)
 
 ### Features
