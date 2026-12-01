@@ -44,6 +44,9 @@ const UNIQUE_SCRIPTS: [RegExp, string][] = [
 const KANA = /[぀-ヿㇰ-ㇿｦ-ﾟ]/gu
 const HAN = /[㐀-䶿一-鿿豈-﫿]/gu
 const LETTER = /\p{L}/gu
+const LATIN = /\p{Script=Latin}/gu
+// Up to this many words counts as "short" for the English fallback hint.
+const SHORT_WORDS = 3
 
 // Common characters whose form differs between Simplified and Traditional Chinese, so
 // even a short phrase usually contains a couple.
@@ -171,6 +174,25 @@ function cleanForDetection(text: string): string {
 }
 
 /**
+ * A word or two of Latin script. The model spreads its confidence thinly here — a
+ * single word like "genuine" is also valid Italian — so nothing clears the bar.
+ */
+function isShortLatin(sample: string): boolean {
+  const letters = count(sample, LETTER)
+  return letters > 0 && count(sample, LATIN) / letters >= 0.9 && sample.split(' ').length <= SHORT_WORDS
+}
+
+/**
+ * Hints used to break ties on model output. For short Latin text, English goes last:
+ * it is by far the most common source for a word or two of Latin script, and it is
+ * still only accepted if the model gives it some weight (HINT_PLAUSIBLE) and nothing
+ * else is confident.
+ */
+function modelHints(sample: string, hints: string[]): string[] {
+  return isShortLatin(sample) && !hints.includes('en') ? [...hints, 'en'] : hints
+}
+
+/**
  * Detect the language of `text`, returning a tag the Translator API accepts — or
  * `language: null` if unsure. Callers must handle null rather than defaulting to
  * English: guessing is what made unsupported/short input come out as "English".
@@ -186,7 +208,7 @@ export async function detectLanguage(text: string, options: DetectOptions = {}):
   try {
     const detector = await getDetector()
     const results = await detector.detect(sample, { signal: options.signal })
-    return pickFromModel(results, hints)
+    return pickFromModel(results, modelHints(sample, hints))
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err
     if ((err as Error)?.name === 'NotAllowedError') throw new TranslateError('needs-activation', 'The language detection model must be downloaded first')

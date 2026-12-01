@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { chineseVariant, detectByScript, detectLanguage, pickFromModel } from '../src/core/detect'
 import { normalizeLanguageTag } from '../src/core/languages'
+import type { LanguageDetectionResult } from '../src/types/translator'
 
 describe('normalizeLanguageTag', () => {
   it.each([
@@ -100,5 +101,45 @@ describe('detectLanguage', () => {
   })
   it('falls back to the first hint when the model is unavailable', async () => {
     expect((await detectLanguage('hello world', { hints: ['en'] })).language).toBe('en')
+  })
+})
+
+// Must stay after the tests above: the detector is cached for the rest of the file.
+describe('detectLanguage with the model', () => {
+  let modelOutput: LanguageDetectionResult[] = []
+  beforeAll(() => {
+    vi.stubGlobal('LanguageDetector', {
+      availability: async () => 'available',
+      create: async () => ({ detect: async () => modelOutput }),
+    })
+  })
+  afterAll(() => vi.unstubAllGlobals())
+
+  // Roughly what the model gives a lone "genuine": split between English and Italian.
+  const genuine = [
+    { detectedLanguage: 'it', confidence: 0.38 },
+    { detectedLanguage: 'en', confidence: 0.3 },
+    { detectedLanguage: 'fr', confidence: 0.12 },
+  ]
+
+  it('reads a single unsure English word as English even without an English hint', async () => {
+    modelOutput = genuine
+    expect(await detectLanguage('genuine', { hints: ['zh-Hant'] })).toMatchObject({ language: 'en', source: 'hint' })
+  })
+  it("still prefers the user's own languages over the English fallback", async () => {
+    modelOutput = genuine
+    expect((await detectLanguage('genuine', { hints: ['zh-Hant', 'it'] })).language).toBe('it')
+  })
+  it('does not override a confident non-English answer on short text', async () => {
+    modelOutput = [{ detectedLanguage: 'fr', confidence: 0.9 }, { detectedLanguage: 'en', confidence: 0.05 }]
+    expect((await detectLanguage('bonjour', { hints: ['zh-Hant'] })).language).toBe('fr')
+  })
+  it('does not add the English fallback to longer text', async () => {
+    modelOutput = genuine
+    expect((await detectLanguage('una frase un po più lunga', { hints: ['zh-Hant'] })).language).toBeNull()
+  })
+  it('does not add the English fallback to non-Latin text', async () => {
+    modelOutput = [{ detectedLanguage: 'ru', confidence: 0.3 }, { detectedLanguage: 'en', confidence: 0.2 }]
+    expect((await detectLanguage('Привет', { hints: ['zh-Hant'] })).language).toBeNull()
   })
 })
